@@ -8,6 +8,7 @@ A small, robust, and reusable centralized logging library for Tampermonkey users
 - Structured, colorized and collapsible console output
 - Automatic context: script name, version, matched URL, and Session ID
 - Performance timing helper for sync/async functions (`logger.time()`)
+ - Dynamic log-level changes (`logger.setLogLevel()`)
 - Global error catcher for uncaught exceptions and unhandled promise rejections
 - Persistent configuration stored via `GM.setValue`
 
@@ -18,6 +19,7 @@ A small, robust, and reusable centralized logging library for Tampermonkey users
 - [API Reference](#api-reference)
   - [Basic logging methods](#basic-logging-methods)
   - [Performance timing: `logger.time()`](#performance-timing-loggertime)
+  - [Dynamic log level: `logger.setLogLevel()`](#dynamic-log-level-loggersetloglevel)
   - [Configuration: `logger.configure()`](#configuration-loggerconfigure)
 - [What logs look like](#what-logs-look-like)
 - [Complete usage example](#complete-usage-example)
@@ -131,6 +133,26 @@ Options:
 
 - `logLevel` (string) — `'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'NONE'`
 - `enabled` (boolean)
+
+### Dynamic log level: `logger.setLogLevel()`
+This new helper function allows scripts to change the logger's active log level at runtime.
+
+- Added `logger.setLogLevel(level)`.
+
+Usage:
+
+```js
+await logger.setLogLevel('DEBUG');
+```
+
+Details:
+
+- The function accepts a single string: `'DEBUG'`, `'INFO'`, `'WARN'`, `'ERROR'`, or `'NONE'`.
+- It is intentionally simple — only these exact values are accepted.
+- It is robust: passing an invalid level will log a warning listing valid options and make no changes.
+- The change is persisted for the current session (survives page reloads) because the function delegates to the existing `configure()` method to store the setting.
+
+Note: `logger.setLogLevel()` calls `logger.configure()` internally and is therefore compatible with existing persistent configuration.
 
 ## What logs look like
 
