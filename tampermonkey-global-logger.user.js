@@ -1,278 +1,328 @@
 // ==UserScript==
 // @name         Tampermonkey Global Logger Library
-// @namespace    https://github.com/
-// @version      1.0.0
-// @description  A production-ready, reusable, singleton logging library for Tampermonkey userscripts. Provides structured logging, performance monitoring, and global error handling.
+// @namespace    https://github.com/vojtaflorian/tampermonkey-global-logger
+// @version      1.1.0
+// @description  A production-ready, reusable, singleton logging library for Tampermonkey userscripts. Provides structured logging, performance monitoring, and global error handling with clickable source links.
 // @author       Vojta Florian
 // @grant        GM.info
 // @grant        GM.getValue
 // @grant        GM.setValue
-// @updateURL    https://github.com/vojtaflorian/tampermonkey-global-logger/raw/refs/heads/main/tampermonkey-global-logger.user.js
-// @downloadURL  https://github.com/vojtaflorian/tampermonkey-global-logger/raw/refs/heads/main/tampermonkey-global-logger.user.js
 // ==/UserScript==
 
-const MyGlobalLogger = (function () {
+/**
+ * @class MyGlobalLogger
+ * @description A singleton logging utility for Tampermonkey scripts.
+ *
+ * This class is exposed to the global window object to ensure that all scripts
+ * using it share the same instance, session ID, and configuration.
+ *
+ * Features:
+ * - Singleton pattern: One instance across all userscripts.
+ * - Structured, color-coded logging.
+ * - Persistent configuration (log level, enabled status).
+ * - Automatic context (script name, version, session ID).
+ * - Performance timing for functions.
+ * - Global error and unhandled promise rejection catching.
+ * - Clickable source links that point to the user's script, not the logger library.
+ *
+ * @example
+ * (async function() {
+ * const logger = await MyGlobalLogger.getInstance();
+ * logger.info('Script started.', { user: 'JohnDoe' });
+ * })();
+ */
+(function () {
   "use strict";
 
-  // Singleton instance holder.
-  let instance;
-
-  /**
-   * Creates the single logger instance with its private scope and public API.
-   * This function is executed only once.
-   * @returns {Promise<object>} The logger instance API.
-   */
-  async function createInstance() {
-    // --- Private State & Configuration ---
-
-    const scriptInfo = GM.info.script;
-    let config = {};
-    const SESSION_ID_KEY = "my_global_logger_session_id";
-    const CONFIG_KEY = "MyGlobalLogger_config";
-
-    const DEFAULTS = {
-      logLevel: "INFO", // Possible values: DEBUG, INFO, WARN, ERROR, NONE
-      enabled: true,
-    };
-
-    const LOG_LEVELS = {
-      DEBUG: 1,
-      INFO: 2,
-      WARN: 3,
-      ERROR: 4,
-      NONE: 5,
-    };
-
-    // Styles for rich console output.
-    const STYLES = {
-      DEBUG: "color: grey;",
-      INFO: "color: #03a9f4;",
-      WARN: "color: #ffc107; font-weight: bold;",
-      ERROR: "color: #f44336; font-weight: bold;",
-    };
-
-    // --- Initialization Functions ---
-
-    /**
-     * Loads configuration from GM storage, merging it with defaults.
-     */
-    async function loadConfig() {
-      const savedConfig = await GM.getValue(CONFIG_KEY, {});
-      config = { ...DEFAULTS, ...savedConfig };
-    }
-
-    /**
-     * Retrieves the session ID from sessionStorage or creates a new one.
-     * @returns {string} The unique session ID for this browser tab.
-     */
-    function getSessionId() {
-      let sessionId = window.sessionStorage.getItem(SESSION_ID_KEY);
-      if (!sessionId) {
-        // Use crypto.randomUUID() for a cryptographically strong unique identifier.
-        sessionId = self.crypto.randomUUID();
-        window.sessionStorage.setItem(SESSION_ID_KEY, sessionId);
-      }
-      return sessionId;
-    }
-
-    // --- Core Logic: Logging & Rendering ---
-
-    /**
-     * Checks if a message at a given level should be logged based on the current configuration.
-     * @param {string} level - The level of the message (e.g., 'INFO', 'WARN').
-     * @returns {boolean} - True if the message should be logged.
-     */
-    function shouldLog(level) {
-      if (!config.enabled) return false;
-      const currentLevel =
-        LOG_LEVELS[config.logLevel.toUpperCase()] || LOG_LEVELS.INFO;
-      const messageLevel = LOG_LEVELS[level.toUpperCase()];
-      return messageLevel >= currentLevel;
-    }
-
-    /**
-     * Renders a structured log object to the browser's developer console.
-     * @param {object} logObject - The complete log object to render.
-     */
-    function render(logObject) {
-      const {
-        level,
-        message,
-        timestamp,
-        context,
-        details,
-        performance,
-        error,
-      } = logObject;
-      const style = STYLES[level] || "";
-      const time = new Date(timestamp).toLocaleTimeString("en-US", {
-        hour12: false,
-      });
-
-      // Use a collapsed group for a clean, one-line summary.
-      console.groupCollapsed(`%c[${level}] ${time} - ${message}`, style);
-
-      console.log(`Script: ${context.scriptName} v${context.scriptVersion}`);
-      console.log(`URL: ${context.url}`);
-      console.log(`Session ID: ${context.sessionId}`);
-
-      // Display details object as a table for better readability.
-      if (details && Object.keys(details).length > 0) {
-        console.log("Details:");
-        console.table(details);
-      }
-
-      // Display performance metrics if available.
-      if (performance) {
-        console.log("Performance:");
-        console.table(performance);
-      }
-
-      // Log the full error object for stack trace and inspection.
-      if (error) {
-        console.error(error);
-      }
-
-      console.groupEnd();
-    }
-
-    /**
-     * The main logging function that constructs and processes the log object.
-     * @param {string} level - The log level.
-     * @param {string} message - The main log message.
-     * @param {object} [data={}] - An object containing details, error, or performance info.
-     */
-    function log(level, message, data = {}) {
-      if (!shouldLog(level)) return;
-
-      const { error, performance, ...details } = data;
-
-      const logObject = {
-        timestamp: new Date().toISOString(),
-        level,
-        message,
-        context: {
-          scriptName: scriptInfo.name,
-          scriptVersion: scriptInfo.version,
-          sessionId: sessionId,
-          url: window.location.href,
-        },
-        details,
-        performance,
-        error,
-      };
-
-      render(logObject);
-    }
-
-    // --- Global Error Handlers ---
-
-    /**
-     * Catches unhandled synchronous errors.
-     */
-    window.addEventListener("error", (event) => {
-      const { message, filename, lineno, colno, error } = event;
-      log("ERROR", `Unhandled synchronous error: ${message}`, {
-        error,
-        details: { source: `${filename}:${lineno}:${colno}` },
-      });
-    });
-
-    /**
-     * Catches unhandled promise rejections.
-     */
-    window.addEventListener("unhandledrejection", (event) => {
-      log("ERROR", "Unhandled promise rejection", {
-        error: event.reason,
-      });
-    });
-
-    // --- Initial setup ---
-    const sessionId = getSessionId();
-    await loadConfig();
-    log("DEBUG", "Logger instance initialized.");
-
-    // --- Public API ---
-    return {
-      /**
-       * Logs a debug message.
-       * @param {string} message - The log message.
-       * @param {object} [details] - Optional data object.
-       */
-      debug: (message, details) => log("DEBUG", message, details),
-
-      /**
-       * Logs an informational message.
-       * @param {string} message - The log message.
-       * @param {object} [details] - Optional data object.
-       */
-      info: (message, details) => log("INFO", message, details),
-
-      /**
-       * Logs a warning message.
-       * @param {string} message - The log message.
-       * @param {object} [details] - Optional data object.
-       */
-      warn: (message, details) => log("WARN", message, details),
-
-      /**
-       * Logs an error message.
-       * @param {string} message - A descriptive error message.
-       * @param {Error} error - The caught error object.
-       * @param {object} [details] - Optional additional data.
-       */
-      error: (message, error, details) =>
-        log("ERROR", message, { ...details, error }),
-
-      /**
-       * Updates and persists the logger's configuration.
-       * @param {object} newConfig - An object with new configuration values.
-       */
-      configure: async (newConfig) => {
-        config = { ...config, ...newConfig };
-        await GM.setValue(CONFIG_KEY, config);
-        log("INFO", "Logger configuration updated.", config);
-      },
-
-      /**
-       * A function wrapper to measure the execution time of a function.
-       * It is async-aware and handles both synchronous and asynchronous functions correctly.
-       * @param {Function} fn - The function to measure.
-       * @param {string} [fnName=fn.name] - An optional name for the function being timed.
-       * @returns {Function} The wrapped function.
-       */
-      time: function (fn, fnName = fn.name) {
-        return async function (...args) {
-          const t0 = performance.now();
-          try {
-            return await fn.apply(this, args);
-          } finally {
-            const t1 = performance.now();
-            const duration = t1 - t0;
-            log("DEBUG", `Execution time for '${fnName}'`, {
-              performance: {
-                function: fnName,
-                duration_ms: parseFloat(duration.toFixed(2)),
-              },
-            });
-          }
-        };
-      },
-    };
+  // Check if the logger is already defined on the window object
+  if (window.MyGlobalLogger) {
+    // If another script tries to @require this file, do nothing if the logger already exists.
+    // This ensures the singleton pattern is respected.
+    return;
   }
 
-  // --- Singleton Accessor ---
-  return {
+  const MyGlobalLogger = {
+    _instance: null,
+    _isInitialized: false,
+    _initializationPromise: null,
+
     /**
-     * Gets the singleton logger instance.
-     * Creates the instance on the first call.
-     * @returns {Promise<object>} A promise that resolves to the logger instance.
+     * The main entry point to get the logger instance.
+     * Ensures the logger is initialized only once.
+     * @returns {Promise<object>} A promise that resolves with the logger instance.
      */
-    getInstance: async function () {
-      if (!instance) {
-        instance = createInstance(); // Note: createInstance is async, but we store the promise.
+    getInstance: function () {
+      if (!this._initializationPromise) {
+        this._initializationPromise = this._initialize();
       }
-      return instance; // Subsequent calls will return the same promise, which resolves to the instance.
+      return this._initializationPromise;
+    },
+
+    /**
+     * Initializes the logger instance, configuration, and global handlers.
+     * This is called only once.
+     * @private
+     */
+    _initialize: async function () {
+      if (this._isInitialized) {
+        return this._instance;
+      }
+
+      const config = await this._loadConfig();
+      const sessionId = this._generateSessionId();
+      const scriptInfo = this._getScriptInfo();
+
+      this._instance = {
+        config,
+        sessionId,
+        scriptInfo,
+
+        debug: function (message, details = {}) {
+          this.log("DEBUG", message, details);
+        },
+        info: function (message, details = {}) {
+          this.log("INFO", message, details);
+        },
+        warn: function (message, details = {}) {
+          this.log("WARN", message, details);
+        },
+        error: function (message, error, details = {}) {
+          this.log("ERROR", message, { ...details, error });
+        },
+
+        /**
+         * The core logging function.
+         * @param {string} level - The log level (e.g., 'INFO', 'ERROR').
+         * @param {string} message - The main log message.
+         * @param {object} details - An object containing additional context.
+         */
+        log: function (level, message, details = {}) {
+          if (
+            !this.config.enabled ||
+            this.config.logLevels[level] <
+              this.config.logLevels[this.config.logLevel]
+          ) {
+            return;
+          }
+
+          const timestamp = new Date().toLocaleTimeString("en-GB");
+          const style = this.config.styles[level];
+          const callerInfo = MyGlobalLogger._getCallerInfo(); // Get the source link
+
+          // The main group header is now clickable and points to the source
+          console.groupCollapsed(
+            `%c[${level}]%c ${timestamp} - ${message}`,
+            style.base,
+            style.message,
+            `\n@ ${callerInfo.link}`
+          );
+
+          console.log(
+            "%cScript:%c",
+            style.label,
+            style.text,
+            `${this.scriptInfo.name} v${this.scriptInfo.version}`
+          );
+          console.log(
+            "%cURL:%c",
+            style.label,
+            style.text,
+            window.location.href
+          );
+          console.log(
+            "%cSession ID:%c",
+            style.label,
+            style.text,
+            this.sessionId
+          );
+
+          if (details.error instanceof Error) {
+            console.log(
+              "%cError:%c",
+              style.label,
+              style.text,
+              details.error.message
+            );
+            console.log(details.error); // Log the full error object for stack trace
+            delete details.error;
+          }
+
+          if (Object.keys(details).length > 0) {
+            console.log("%cDetails:%c", style.label, style.text);
+            console.log(details);
+          }
+
+          console.groupEnd();
+        },
+
+        /**
+         * Wraps a function to measure its execution time.
+         * @param {Function} fn - The function to measure.
+         * @param {string} [name=fn.name] - A custom name for the timer.
+         * @returns {Function} The wrapped function.
+         */
+        time: function (fn, name) {
+          const timerName = name || fn.name || "Anonymous Function";
+          const self = this;
+
+          return async function (...args) {
+            const start = performance.now();
+            self.info(`Timer '${timerName}' started.`);
+            try {
+              const result = await fn.apply(this, args);
+              const end = performance.now();
+              const duration = (end - start).toFixed(2);
+              self.info(`Timer '${timerName}' finished.`, {
+                duration_ms: duration,
+              });
+              return result;
+            } catch (e) {
+              const end = performance.now();
+              const duration = (end - start).toFixed(2);
+              self.error(`Timer '${timerName}' failed after ${duration}ms.`, e);
+              throw e;
+            }
+          };
+        },
+
+        /**
+         * Updates and persists the logger's configuration.
+         * @param {object} newConfig - The configuration object to update.
+         */
+        configure: async function (newConfig) {
+          Object.assign(this.config, newConfig);
+          await MyGlobalLogger._saveConfig(this.config);
+          this.info("Logger configuration updated.", this.config);
+        },
+      };
+
+      this._setupGlobalErrorHandlers(this._instance);
+      this._isInitialized = true;
+      return this._instance;
+    },
+
+    /**
+     * Generates a short, 8-character alphanumeric session ID.
+     * @private
+     */
+    _generateSessionId: function () {
+      return Math.random().toString(36).substring(2, 10);
+    },
+
+    /**
+     * Gets metadata about the currently running Tampermonkey script.
+     * @private
+     */
+    _getScriptInfo: function () {
+      try {
+        // GM.info is available in modern Tampermonkey/Greasemonkey
+        return {
+          name: GM.info.script.name || "Unknown Script",
+          version: GM.info.script.version || "0.0.0",
+        };
+      } catch (e) {
+        return { name: "Unknown Script", version: "0.0.0" };
+      }
+    },
+
+    /**
+     * Parses the call stack to find the location in the user's script
+     * where the logger was called from.
+     * @private
+     * @returns {{link: string}} An object with the clickable source link.
+     */
+    _getCallerInfo: function () {
+      const err = new Error();
+      const stack = err.stack || "";
+      const lines = stack.split("\n");
+
+      // Find the first line in the stack that is NOT part of this logger file.
+      // This is the line from the consumer script.
+      for (let i = 2; i < lines.length; i++) {
+        if (lines[i] && !lines[i].includes("global-logger.user.js")) {
+          let match = lines[i].match(/at (?:.* \()?(.*:\d+:\d+)\)?/);
+          if (match && match[1]) {
+            // Extract just the file, line, and column number for a cleaner look
+            let source = match[1].split("/").pop();
+            return { link: source || "unknown source" };
+          }
+        }
+      }
+      return { link: "unknown source" };
+    },
+
+    /**
+     * Sets up global handlers to catch unhandled errors and promise rejections.
+     * @param {object} loggerInstance - The logger instance to use.
+     * @private
+     */
+    _setupGlobalErrorHandlers: function (loggerInstance) {
+      window.addEventListener("error", function (event) {
+        loggerInstance.error(
+          "Unhandled global error caught.",
+          event.error || new Error(event.message)
+        );
+      });
+      window.addEventListener("unhandledrejection", function (event) {
+        loggerInstance.error(
+          "Unhandled promise rejection caught.",
+          event.reason
+        );
+      });
+    },
+
+    // --- Configuration Persistence ---
+
+    _loadConfig: async function () {
+      const defaultConfig = {
+        enabled: true,
+        logLevel: "INFO", // DEBUG, INFO, WARN, ERROR, NONE
+        logLevels: { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3, NONE: 4 },
+        styles: {
+          DEBUG: {
+            base: "color: #9E9E9E;",
+            message: "color: #BDBDBD;",
+            label: "color: #9E9E9E; font-weight: bold;",
+            text: "color: #BDBDBD;",
+          },
+          INFO: {
+            base: "color: #2196F3;",
+            message: "color: #424242;",
+            label: "color: #2196F3; font-weight: bold;",
+            text: "color: #424242;",
+          },
+          WARN: {
+            base: "color: #FFC107;",
+            message: "color: #424242;",
+            label: "color: #FFC107; font-weight: bold;",
+            text: "color: #424242;",
+          },
+          ERROR: {
+            base: "color: #F44336;",
+            message: "color: #424242;",
+            label: "color: #F44336; font-weight: bold;",
+            text: "color: #424242;",
+          },
+        },
+      };
+      try {
+        const savedConfig = await GM.getValue("global_logger_config", {});
+        return { ...defaultConfig, ...savedConfig };
+      } catch (e) {
+        console.error("Failed to load logger config from GM.getValue", e);
+        return defaultConfig;
+      }
+    },
+
+    _saveConfig: async function (config) {
+      try {
+        await GM.setValue("global_logger_config", config);
+      } catch (e) {
+        console.error("Failed to save logger config with GM.setValue", e);
+      }
     },
   };
+
+  // Expose the logger factory to the global scope
+  window.MyGlobalLogger = MyGlobalLogger;
 })();
