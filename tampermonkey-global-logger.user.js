@@ -53,14 +53,9 @@
                 warn:  function(message, details = {}) { this.log('WARN',  message, details); },
                 error: function(message, error, details = {}) { this.log('ERROR', message, { ...details, error }); },
 
-                /**
-                 * Sets the minimum log level to be displayed for the current session.
-                 * The setting is persisted.
-                 * @param {string} level - The desired log level. Must be one of 'DEBUG', 'INFO', 'WARN', 'ERROR', 'NONE'.
-                 */
                 setLogLevel: async function(level) {
                     if (typeof level !== 'string') {
-                        this.warn(`Invalid log level provided to setLogLevel: not a string.`, {
+                        this.warn(`Invalid log level provided: not a string.`, {
                             receivedType: typeof level,
                             validLevels: Object.keys(this.config.logLevels)
                         });
@@ -68,7 +63,7 @@
                     }
                     const upperCaseLevel = level.toUpperCase();
                     if (!this.config.logLevels.hasOwnProperty(upperCaseLevel)) {
-                        this.warn(`Invalid log level provided to setLogLevel: '${level}'.`, {
+                        this.warn(`Invalid log level provided: '${level}'.`, {
                             validLevels: Object.keys(this.config.logLevels)
                         });
                         return;
@@ -77,7 +72,6 @@
                 },
 
                 log: function(level, message, details = {}) {
-                    // ... (existing log function code remains the same)
                     if (!this.config.enabled || this.config.logLevels[level] < this.config.logLevels[this.config.logLevel]) {
                         return;
                     }
@@ -180,14 +174,20 @@
                 logLevel: 'INFO',
                 logLevels: { 'DEBUG': 0, 'INFO': 1, 'WARN': 2, 'ERROR': 3, 'NONE': 4 },
                 styles: {
-                    DEBUG: { base: 'color: #9E9E9E;', message: 'color: #BDBDBD;', label: 'color: #9E9E9E; font-weight: bold;', text: 'color: #BDBDBD;' },
-                    INFO:  { base: 'color: #2196F3;', message: 'color: #424242;', label: 'color: #2196F3; font-weight: bold;', text: 'color: #424242;' },
-                    WARN:  { base: 'color: #FFC107;', message: 'color: #424242;', label: 'color: #FFC107; font-weight: bold;', text: 'color: #424242;' },
-                    ERROR: { base: 'color: #F44336;', message: 'color: #424242;', label: 'color: #F44336; font-weight: bold;', text: 'color: #424242;' }
+                    // Let the browser handle the main text color for dark/light mode compatibility.
+                    // Accent colors are chosen for good contrast on both black and white backgrounds.
+                    DEBUG: { base: 'color: #757575;', message: '', label: 'color: #757575; font-weight: bold;', text: '' },
+                    INFO:  { base: 'color: #2196F3;', message: '', label: 'color: #2196F3; font-weight: bold;', text: '' },
+                    WARN:  { base: 'color: #facc15;', message: '', label: 'color: #facc15; font-weight: bold;', text: '' },
+                    ERROR: { base: 'color: #F44336;', message: '', label: 'color: #F44336; font-weight: bold;', text: '' }
                 }
             };
             try {
                 const savedConfig = await GM.getValue('global_logger_config', {});
+                // Merge styles deeply to ensure new color scheme is applied even if old config exists
+                if (savedConfig.styles) {
+                    delete savedConfig.styles;
+                }
                 return { ...defaultConfig, ...savedConfig };
             } catch (e) {
                 console.error("Failed to load logger config from GM.getValue", e);
@@ -197,7 +197,10 @@
 
         _saveConfig: async function(config) {
             try {
-                await GM.setValue('global_logger_config', config);
+                // Create a copy of the config to save, without the styles object
+                const configToSave = { ...config };
+                delete configToSave.styles;
+                await GM.setValue('global_logger_config', configToSave);
             } catch (e) {
                 console.error("Failed to save logger config with GM.setValue", e);
             }
@@ -207,4 +210,3 @@
     window.MyGlobalLogger = MyGlobalLogger;
 
 })();
-
