@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tampermonkey Global Logger Library
 // @namespace    https://github.com/vojtaflorian/tampermonkey-global-logger
-// @version      1.4.0
+// @version      1.4.1
 // @description  A production-ready, reusable, singleton logging library for Tampermonkey userscripts. Provides structured logging, performance monitoring, and global error handling with clickable source links.
 // @author       Vojta Florian
 // @grant        GM.info
@@ -103,9 +103,9 @@
 
           // 2. Vypíšeme hlavní zprávu nativně (tím se aktivují filtry)
           nativeLog(
-            `%c[${level}]%c ${timestamp} - ${message}`,
-            style.base,
-            style.message
+            `%c[${level}]%c ${timestamp} [${this.scriptInfo.name} | ${this.sessionId}] - ${message}`,
+            style.base, // Styl pro [LEVEL]
+            style.message // Styl pro zbytek zprávy (timestamp, script, session, message)
           );
 
           // 3. Všechny ostatní detaily dáme do vnořené, sbalené skupiny
