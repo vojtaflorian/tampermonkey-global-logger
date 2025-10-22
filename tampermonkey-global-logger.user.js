@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name         Tampermonkey Global Logger Library
 // @namespace    https://github.com/vojtaflorian/tampermonkey-global-logger
-// @version      1.3.0
+// @version      1.4.0
 // @description  A production-ready, reusable, singleton logging library for Tampermonkey userscripts. Provides structured logging, performance monitoring, and global error handling with clickable source links.
 // @author       Vojta Florian
 // @grant        GM.info
 // @grant        GM.getValue
 // @grant        GM.setValue
-// @updateURL    https://github.com/vojtaflorian/tampermonkey-global-logger/raw/refs/heads/main/tampermonkey-global-logger.user.js
-// @downloadURL https://github.com/vojtaflorian/tampermonkey-global-logger/raw/refs/heads/main/tampermonkey-global-logger.user.js
+// @updateURL    https://github.com/vojtaflorian/tampermonkey-global-logger/raw/refs/heads/main/tampermonkey-global-logger.user.js?v=@version
+// @downloadURL https://github.com/vojtaflorian/tampermonkey-global-logger/raw/refs/heads/main/tampermonkey-global-logger.user.js?v=@version
 // ==/UserScript==
 
 /**
